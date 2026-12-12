@@ -98,7 +98,7 @@ label.file input{display:none}
 <label>Spakowano [szt.]<input id="ePacked" type="number" min="0"></label><label>Odpad kartoników [szt.]<input id="eWaste" type="number" min="0"></label><label id="eOldBox" style="display:none">Braki rolek – stare wpisy [szt.]<input id="eOld" type="number" min="0"></label><label id="eReasonBox">Przyczyna odpadu<select id="eReason"></select></label><label>Czas pracy na zmianie [h] (puste = pełna zmiana)<input id="eHours" type="number" min="0" max="16" step="0.25"></label><label>Przestój [min]<input id="eDown" type="number" min="0"></label></div>
 <label>Uwagi<textarea id="eNotes"></textarea></label><button class="ok" onclick="saveEdit()">💾 Zapisz zmiany</button> <button onclick="cancelEdit()">Anuluj</button></div></div>
 <script>
-const APP_VERSION='1.14.0',BASE='https://hjadatjvyrjexgmicggi.supabase.co/functions/v1/',API_URL=BASE+'pakowanie-sync',ROLL_URL=BASE+'bobbin-sync',GLUE_URL=BASE+'klejenie-sync',LS='pakowanieOffline',LSX='pakowanieWipCache';
+const APP_VERSION='1.14.1',BASE='https://hjadatjvyrjexgmicggi.supabase.co/functions/v1/',API_URL=BASE+'pakowanie-sync',ROLL_URL=BASE+'bobbin-sync',GLUE_URL=BASE+'klejenie-sync',LS='pakowanieOffline',LSX='pakowanieWipCache';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),today=()=>ymd(new Date());
 const fdate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');return m?m[3]+'.'+m[2]+'.'+m[1]:(d||'—')};
@@ -715,7 +715,7 @@ function render(){if(!gate())return;const u=me(),c=state.cfg;
  $('order').addEventListener('change',()=>{try{planBar()}catch(_){}});
  const _pr=render;render=function(){const r=_pr.apply(this,arguments);try{if(!me())return r;planMig();if(!can('plan.view'))return r;autoPick();planBar();if($('plan').classList.contains('show'))renderPlan()}catch(e){console.error(e)}return r};
 })();
-$('appTitle').textContent='📦 Pakowanie · Etap 2 · v'+APP_VERSION;render();
+const MES_REL='2026.12.12';$('appTitle').textContent='📦 Pakowanie · Etap 2 · v'+APP_VERSION+' · MES '+MES_REL;render();
 (async()=>{setSync('Pobieranie z chmury...');try{const r=await getCloud(),need=needPush(r),ch=mergeChanged(r);saveLocal();if(ch)render();if(need)await push();else setSync('Gotowy')}catch(e){setSync('Praca lokalna (brak sieci)')}synced=true;render();refreshX()})();
 setInterval(()=>{if(!document.hidden&&me())refreshX()},60000);
 
