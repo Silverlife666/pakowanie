@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#103967"><link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/mes-icon.svg" type="image/svg+xml"><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(console.warn)</script><title>Pakowanie · Etap 2</title><style>
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#103967"><link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/mes-icon.svg" type="image/svg+xml"><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('../sw.js').catch(console.warn)</script><title>Pakowanie · Etap 2</title><style>
 
 :root{--navy:#123b69;--ink:#152238;--pale:#eef4fb;--line:#cbd8e6;--green:#16825d;--red:#ae3d3d}
 *{box-sizing:border-box}
@@ -42,6 +42,37 @@ label.file input{display:none}
 
 .bad{color:var(--red);font-weight:700}.good{color:var(--green);font-weight:700}
 .sync.x{background:#ffffff1a}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+
+.panel,.card,section,.wrap{min-width:0}
+@media(max-width:700px){
+ body{font-size:15px;overflow-x:hidden}
+ header{padding:12px max(12px,env(safe-area-inset-left));font-size:1.05rem}
+ .wrap{padding:10px max(10px,env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom))}
+ .panel,.card{padding:14px;border-radius:10px}
+ input,select,textarea{font-size:16px;min-height:44px}
+ button,label.file{min-height:44px}
+ td button{min-height:36px;padding:6px 12px}
+ .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+ .tabs button{flex:0 0 auto;white-space:nowrap}
+ .hright{width:100%}
+ .grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+ .tw:not(.cards) td:first-child,.tw:not(.cards) th:first-child{position:sticky;left:0;z-index:1}
+ .tw:not(.cards) td:first-child{background:#fff}
+ .tw:not(.cards) th:first-child{background:var(--navy)}
+ .cards{overflow:visible}
+ .cards table,.cards tbody{display:block;border:0;width:100%}
+ .cards tr.hd{display:none}
+ .cards tr{display:block;border:1px solid var(--line);border-radius:10px;margin:0 0 10px;padding:4px 12px;background:#fff}
+ .cards tr:nth-child(even) td{background:none}
+ .cards td{display:flex;justify-content:space-between;align-items:center;gap:14px;border:0;border-bottom:1px solid #eef2f7;padding:7px 0;text-align:right;word-break:break-word}
+ .cards td:last-child{border-bottom:0}
+ .cards td::before{content:attr(data-label);flex:0 0 auto;font-weight:800;color:#60738a;font-size:.7rem;letter-spacing:.04em;text-transform:uppercase;text-align:left}
+ .cards td[data-label=""]{justify-content:flex-end;flex-wrap:wrap}
+ .cards td[data-label=""]::before{display:none}
+}
+
+@media(max-width:700px){#mesNav{left:max(8px,env(safe-area-inset-left))!important;bottom:calc(8px + env(safe-area-inset-bottom))!important}#mesNav .fab{width:38px!important;height:38px!important;font-size:17px!important;opacity:.75}}
 </style></head><body>
 <header><span id="appTitle"></span><span class="hright"><span id="sync" class="sync">Status: ...</span><span id="xSt" class="sync x">WIP: ...</span><button class="hbtn" onclick="pull(true);refreshX()">🔄 Odśwież z chmury</button><span id="userBar"></span></span></header>
 <main class="wrap"><div class="tabs">
@@ -98,7 +129,7 @@ label.file input{display:none}
 <label>Spakowano [szt.]<input id="ePacked" type="number" min="0"></label><label>Odpad kartoników [szt.]<input id="eWaste" type="number" min="0"></label><label id="eOldBox" style="display:none">Braki rolek – stare wpisy [szt.]<input id="eOld" type="number" min="0"></label><label id="eReasonBox">Przyczyna odpadu<select id="eReason"></select></label><label>Czas pracy na zmianie [h] (puste = pełna zmiana)<input id="eHours" type="number" min="0" max="16" step="0.25"></label><label>Przestój [min]<input id="eDown" type="number" min="0"></label></div>
 <label>Uwagi<textarea id="eNotes"></textarea></label><button class="ok" onclick="saveEdit()">💾 Zapisz zmiany</button> <button onclick="cancelEdit()">Anuluj</button></div></div>
 <script>
-const APP_VERSION='1.14.1',BASE='https://hjadatjvyrjexgmicggi.supabase.co/functions/v1/',API_URL=BASE+'pakowanie-sync',ROLL_URL=BASE+'bobbin-sync',GLUE_URL=BASE+'klejenie-sync',LS='pakowanieOffline',LSX='pakowanieWipCache';
+const APP_VERSION='1.15.1',BASE='https://hjadatjvyrjexgmicggi.supabase.co/functions/v1/',API_URL=BASE+'pakowanie-sync',ROLL_URL=BASE+'bobbin-sync',GLUE_URL=BASE+'klejenie-sync',LS='pakowanieOffline',LSX='pakowanieWipCache';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),today=()=>ymd(new Date());
 const fdate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');return m?m[3]+'.'+m[2]+'.'+m[1]:(d||'—')};
@@ -832,6 +863,34 @@ window.eReasonFill=function(cur){const l=(state.cfg.reasons||[]).slice();if(cur&
   b.innerHTML=state.users.map(u=>{const S=eff(u),own=Array.isArray(u.perms),t=tile(u,S);
    return `<details${open.has(u.id)?' open':''} ontoggle="permOpenSet('${u.id}',this.open)" style="margin:8px 0"><summary><b>${esc(u.name)}</b> · ${ROLES[u.role]} <span class="hint">· ${own?'uprawnienia własne':'domyślne dla roli'} (${[...S].filter(p=>ALL.includes(p)).length} z ${ALL.length})</span></summary><h4 style="margin:10px 0 0">Widoki</h4><div class="ptiles">${g1.map(t).join('')}</div><h4 style="margin:6px 0 0">Operacje</h4><div class="ptiles">${g2.map(t).join('')}</div>${own?`<button type="button" onclick="permReset('${u.id}')">↺ Przywróć domyślne dla roli</button>`:''}</details>`}).join('')};
  const _r=render;render=function(){const r=_r.apply(this,arguments);try{const s=$('config');if(s&&s.classList.contains('show'))renderPerms()}catch(e){}return r};
+})();
+</script>
+<script>
+/* Układ mobilny: tabele w przewijanym opakowaniu, a operacyjne jako karty (<700px) */
+(function(){
+ var CARDS=['entries', 'ordList', 'queue'];
+ function lab(t){var h=null;for(var i=0;i<t.rows.length;i++){if(t.rows[i].querySelector('th')){h=t.rows[i];break}}return h}
+ function fix(t){
+  var p=t.parentNode;
+  if(!p||(p.classList&&p.classList.contains('tw')))return;
+  var w=document.createElement('div');w.className='tw';
+  var c=t;while(c&&c!==document.body){if(c.id&&CARDS.indexOf(c.id)>=0){w.className+=' cards';break}c=c.parentNode}
+  p.insertBefore(w,t);w.appendChild(t);
+  var h=lab(t);if(!h)return;
+  var names=[].map.call(h.cells,function(x){return x.textContent.trim()}),simple=true;
+  [].forEach.call(t.rows,function(r){if(r.querySelector('[colspan],[rowspan]'))simple=false});
+  if(!simple)return;
+  [].forEach.call(t.rows,function(r){
+   if(r.querySelector('th')){r.classList.add('hd');return}
+   [].forEach.call(r.cells,function(td,i){td.setAttribute('data-label',names[i]||'')});
+  });
+ }
+ var busy=false,mo;
+ function run(){busy=false;mo.disconnect();
+  [].forEach.call(document.querySelectorAll('table'),fix);
+  mo.observe(document.body,{childList:true,subtree:true});}
+ mo=new MutationObserver(function(){if(!busy){busy=true;(window.requestAnimationFrame||setTimeout)(run)}});
+ run();
 })();
 </script>
 </body></html>
