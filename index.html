@@ -98,7 +98,7 @@ label.file input{display:none}
 <label>Spakowano [szt.]<input id="ePacked" type="number" min="0"></label><label>Odpad kartoników [szt.]<input id="eWaste" type="number" min="0"></label><label id="eOldBox" style="display:none">Braki rolek – stare wpisy [szt.]<input id="eOld" type="number" min="0"></label><label id="eReasonBox">Przyczyna odpadu<select id="eReason"></select></label><label>Czas pracy na zmianie [h] (puste = pełna zmiana)<input id="eHours" type="number" min="0" max="16" step="0.25"></label><label>Przestój [min]<input id="eDown" type="number" min="0"></label></div>
 <label>Uwagi<textarea id="eNotes"></textarea></label><button class="ok" onclick="saveEdit()">💾 Zapisz zmiany</button> <button onclick="cancelEdit()">Anuluj</button></div></div>
 <script>
-const APP_VERSION='1.13.2',BASE='https://hjadatjvyrjexgmicggi.supabase.co/functions/v1/',API_URL=BASE+'pakowanie-sync',ROLL_URL=BASE+'bobbin-sync',GLUE_URL=BASE+'klejenie-sync',LS='pakowanieOffline',LSX='pakowanieWipCache';
+const APP_VERSION='1.14.0',BASE='https://hjadatjvyrjexgmicggi.supabase.co/functions/v1/',API_URL=BASE+'pakowanie-sync',ROLL_URL=BASE+'bobbin-sync',GLUE_URL=BASE+'klejenie-sync',LS='pakowanieOffline',LSX='pakowanieWipCache';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),today=()=>ymd(new Date());
 const fdate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');return m?m[3]+'.'+m[2]+'.'+m[1]:(d||'—')};
@@ -168,7 +168,7 @@ function upload(el){const r=new FileReader;r.onload=async()=>{try{const u=unpack
 let X=JSON.parse(localStorage.getItem(LSX)||'null')||{roll:null,glue:null,rollAt:0,glueAt:0,err:[]},xBusy=false;
 const setX=t=>{const e=$('xSt');if(e)e.textContent='WIP: '+t};
 async function fj(url){const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);try{const r=await fetch(url+'?nocache='+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}}
-const normRoll=p=>{const d=p.data||p;return{entries:(d.entries||[]).map(e=>({uid:e.uid||('h'+hash(JSON.stringify(e))),date:e.date||'',order:e.order||'',machine:e.machine||'',bobbin:e.bobbin_index||'',shift:e.shift||'',employee:e.employee||'',paper:e.paper||'',produced:+e.produced||0,corr:e.kind==='corr'})),orders:(d.orders||[]).map(o=>({name:o.name,target:+o.target||0,closed:!!o.closed,aliases:Array.isArray(o.aliases)?o.aliases:[]}))}};
+const normRoll=p=>{const d=p.data||p;return{entries:(d.entries||[]).map(e=>({uid:e.uid||('h'+hash(JSON.stringify(e))),date:e.date||'',order:e.order||'',machine:e.machine||'',bobbin:e.bobbin_index||'',shift:e.shift||'',employee:e.employee||'',paper:e.paper||'',produced:+e.produced||0,corr:e.kind==='corr'})),orders:(d.orders||[]).map(o=>({name:o.name,target:+o.target||0,closed:!!o.closed,aliases:Array.isArray(o.aliases)?o.aliases:[],due:o.due||'',due_tbd:!!o.due_tbd})),plans:(d.entries||[]).filter(e=>e&&e.kind==='plan').map(e=>({machine:e.machine||'',queue:Array.isArray(e.queue)?e.queue:[]}))}};
 const normGlue=p=>{const d=p.data||p;return{entries:(d.entries||[]).map(e=>({uid:e.uid||'',date:e.date||'',order:e.order||'',produced:+e.produced||0,rejected:+e.rolls_rejected||0,wip:!!e.wip}))}};
 function healNames(){const os=X.roll&&X.roll.orders||[];if(!os.length)return;const cur=new Set(os.map(o=>o.name)),al=new Map();os.forEach(o=>(o.aliases||[]).forEach(a=>{if(cur.has(a))return;al.set(a,al.has(a)&&al.get(a)!==o.name?null:o.name)}));let n=0;state.entries.forEach(e=>{const t=!e.src_uid&&al.get(e.src_order);if(t){const o=e.src_order;e.src_order=t;if(e.src_label==='Zlecenie '+o)e.src_label='Zlecenie '+t;e.updated=Date.now();n++}});state.corr.forEach(e=>{const t=al.get(e.src_order);if(t){e.src_order=t;e.updated=Date.now();n++}});if(n){logEv('Zlecenie: ujednolicono nazwę we wpisach',n+' wpisów (zmiana nazwy w Etapie 1)');save()}}
 async function refreshX(){if(xBusy)return;xBusy=true;setX('pobieranie…');const er=[],[a,b]=await Promise.allSettled([fj(ROLL_URL),fj(GLUE_URL)]);
@@ -678,6 +678,43 @@ function render(){if(!gate())return;const u=me(),c=state.cfg;
  if(can('summary')){renderWip(M);renderSummary(M)}
  if(can('log')){fill('lU',state.log.map(l=>l.user));fill('lA',state.log.map(l=>l.act));renderLog()}
  if(can('config'))$('usersBox').innerHTML=usersHtml();idleReset()}
+/* ===== PLAN PRODUKCJI (podgląd z Etapu 1): kolejność zleceń, „co teraz”, terminy – v1.14.0 ===== */
+(function(){
+ TABS.plan='plan.view';PERMS.admin.push('plan.view');PERMS.owner.push('plan.view');PERMS.operator.push('plan.view');
+ const planMig=()=>{let n=0;state.users.forEach(u=>{if(Array.isArray(u.perms)&&!u.plan_mig){if(!u.perms.includes('plan.view'))u.perms.push('plan.view');u.plan_mig=1;u.updated=Date.now();n++}});if(n)save()};
+ $('tb_orders').insertAdjacentHTML('afterend','<button id="tb_plan" onclick="tab(\'plan\',this)">Plan produkcji</button>');
+ $('orders').insertAdjacentHTML('afterend','<section id="plan"></section>');
+ $('entry').insertAdjacentHTML('afterbegin','<div id="planBar" style="display:none;background:#e3f4e8;border:1px solid #b9dfc6;border-radius:9px;padding:10px 12px;margin-bottom:12px"></div>');
+ const STAGE='pak';
+ /* nazwy po zmianie nazwy zlecenia w Etapie 1 rozpoznajemy po aliasach */
+ const canon=n=>{const os=X.roll&&X.roll.orders||[];const o=os.find(x=>x.name===n)||os.find(x=>(x.aliases||[]).includes(n));return o?o.name:n};
+ const info=n=>(X.roll&&X.roll.orders||[]).find(o=>o.name===n)||{};
+ /* priorytet: miejsce w kolejce na maszynie (1 = teraz); zlecenie na kilku maszynach bierze najlepsze miejsce */
+ function prio(){const best={},mach={},pl=(X.roll&&X.roll.plans)||[];
+  pl.forEach(p=>(p.queue||[]).forEach((n,i)=>{const c=canon(n);if(!(c in best)||i<best[c])best[c]=i;(mach[c]??=[]).push(p.machine+(i===0?' ▶':''))}));
+  return{best,mach}}
+ const A=o=>+o.wip1||0;      /* ilość dostępna w tym etapie */
+ const DONE=o=>+o.packed||0;    /* zrobione w tym etapie */
+ function rows(){const P=prio(),W=model(),names=new Set([...Object.keys(P.best)]);
+  Object.values(W.ord).forEach(o=>{if(o.name&&o.name!=='?'&&A(o)>0)names.add(o.name)});
+  const today_=today();
+  return[...names].map(n=>{const o=W.ord[n]||{},oi=info(n),av=A(o),tg=+o.target||+oi.target||0,dn=DONE(o);
+    return{n,pos:n in P.best?P.best[n]:999,m:(P.mach[n]||[]).join(', '),tg,dn,av,due:oi.due||'',tbd:!!oi.due_tbd,closed:!!oi.closed,left:tg?Math.max(tg-dn,0):null}})
+   .filter(r=>!r.closed&&(r.av>0||r.pos<999)&&(r.left===null||r.left>0||r.av>0)).sort((a,b)=>a.pos-b.pos||(a.due||'9').localeCompare(b.due||'9')||a.n.localeCompare(b.n))}
+ const days=d=>Math.round((Date.parse(d)-Date.parse(today()))/864e5);
+ const st=r=>{if(!r.due)return r.tbd?'<span class="hint">termin do ustalenia</span>':'—';const k=days(r.due);return k<0?'<span class="warn">⚠ po terminie ('+(-k)+' dni)</span>':k<=3?'<span class="warn">pilne ('+k+' dni)</span>':'<span style="color:var(--green);font-weight:700">'+k+' dni</span>'};
+ function renderPlan(){const L=rows(),pl=(X.roll&&X.roll.plans)||[];
+  $('plan').innerHTML=`<div class="panel"><h3>Plan produkcji</h3><p class="hint">👁 Tylko podgląd – kolejność ustala Właściciel lub Administrator w Etapie 1 (Rolsiarka → Plan produkcji). Zlecenia są ustawione wg miejsca w kolejce maszyn; pierwsze to to, które trzeba zrobić teraz. Pokazane są tylko zlecenia, które mają coś do spakowania albo są w planie.</p>${X.roll?'':'<p class="warn">Brak danych z Rolsiarki – kliknij „Odśwież z chmury”.</p>'}${X.roll&&!pl.length?'<p class="hint">Plan w Etapie 1 jest jeszcze pusty – zlecenia są ułożone wg terminu.</p>':''}`+
+   (L.length?'<table><tr><th>#</th><th>Zlecenie</th><th>Maszyny (Rolsiarka)</th><th>Cel</th><th>Spakowano</th><th>Do spakowania (WIP 1)</th><th>Termin</th><th>Termin za</th></tr>'+L.map((r,i)=>`<tr${i===0?' style="font-weight:700"':''}><td>${i===0?'▶ teraz':i+1}</td><td>${esc(r.n)}${r.pos===999?' <span class="hint">(poza planem)</span>':''}</td><td>${esc(r.m)||'—'}</td><td>${r.tg||'—'}</td><td>${r.dn}</td><td>${r.av}</td><td>${r.due?fdate(r.due):'—'}</td><td>${st(r)}</td></tr>`).join('')+'</table>':'<p class="hint">Brak zleceń do pokazania.</p>')+'</div>'}
+ let lastAuto='';
+ function planBar(){const b=$('planBar'),L=rows().filter(r=>r.av>0);if(!L.length){b.style.display='none';b.innerHTML='';return}const cur=$('order').value,f=L[0];
+  b.style.display='';b.innerHTML=`📋 <b>Plan:</b> teraz <b>${esc(f.n)}</b> (do spakowania ${f.av} szt.${f.due?', termin '+fdate(f.due):''})`+(cur!==f.n?` <button type="button" data-n="${esc(f.n)}" onclick="planPick(this.dataset.n)">wybierz</button>`:' ✔')+
+   (L.length>1?' <span class="hint">· dalej: </span>'+L.slice(1,4).map(o=>`<button type="button" style="padding:4px 8px;font-size:.75rem;background:#e5edf7;color:var(--navy)" data-n="${esc(o.n)}" onclick="planPick(this.dataset.n)">${esc(o.n)}</button>`).join(' '):'')}
+ window.planPick=function(n){if(![...$('order').options].some(o=>o.value===n))return;$('order').value=n;orderInfo();planBar()};
+ function autoPick(){const L=rows().filter(r=>r.av>0),k=L[0]?L[0].n:'';if(k===lastAuto)return;lastAuto=k;if(k&&document.activeElement!==$('order')&&$('order').value!==k&&[...$('order').options].some(o=>o.value===k)){$('order').value=k;orderInfo()}}
+ $('order').addEventListener('change',()=>{try{planBar()}catch(_){}});
+ const _pr=render;render=function(){const r=_pr.apply(this,arguments);try{if(!me())return r;planMig();if(!can('plan.view'))return r;autoPick();planBar();if($('plan').classList.contains('show'))renderPlan()}catch(e){console.error(e)}return r};
+})();
 $('appTitle').textContent='📦 Pakowanie · Etap 2 · v'+APP_VERSION;render();
 (async()=>{setSync('Pobieranie z chmury...');try{const r=await getCloud(),need=needPush(r),ch=mergeChanged(r);saveLocal();if(ch)render();if(need)await push();else setSync('Gotowy')}catch(e){setSync('Praca lokalna (brak sieci)')}synced=true;render();refreshX()})();
 setInterval(()=>{if(!document.hidden&&me())refreshX()},60000);
@@ -771,8 +808,8 @@ window.eReasonFill=function(cur){const l=(state.cfg.reasons||[]).slice();if(cur&
 /* ===== Uprawnienia szczegółowe (per użytkownik) ===== */
 (function(){
  const ST='etap2';
- const L={'entry.add':[ST==='etap2'?'Wpisy pakowania':'Wpisy produkcyjne','Dodawanie wpisów i podgląd historii'],'order.manage':['Zlecenia','Zarządzanie zleceniami'],'summary':['Podsumowania','Podsumowania, odpad wg przyczyn, zestawienia i raporty'],'remnants':['Resztki bobin','Podgląd i obsługa otwartych bobin'],'calc':['Kalkulator','Kalkulator prognoz'],'stock':['Magazyn bobin','Stan, dostawy i bilans zapotrzebowania'],'correct':['Korekty','Korekty stanu (zakładka Korekty)'],'data':['Import / eksport danych','Przenoszenie i kopie całych danych'],'log':['Log zdarzeń','Podgląd historii zmian'],'config':['Konfiguracja','Ustawienia, użytkownicy i uprawnienia'],'entry.edit':['Edycja wpisów','Poprawianie istniejących wpisów'],'entry.delete':['Usuwanie wpisów','Kasowanie wpisów'],'export':['Eksport i raporty PDF','Pobieranie raportów i eksportów'],'override':['Zapis mimo ostrzeżeń','Zatwierdzanie wpisów z ostrzeżeniem']};
- const G1=['entry.add','order.manage','summary','remnants','calc','stock','correct','data','log','config'],G2=['entry.edit','entry.delete','export','override'];
+ const L={'entry.add':[ST==='etap2'?'Wpisy pakowania':'Wpisy produkcyjne','Dodawanie wpisów i podgląd historii'],'order.manage':['Zlecenia','Zarządzanie zleceniami'],'plan.view':['Plan produkcji','Podgląd kolejki zleceń z Etapu 1'],'summary':['Podsumowania','Podsumowania, odpad wg przyczyn, zestawienia i raporty'],'remnants':['Resztki bobin','Podgląd i obsługa otwartych bobin'],'calc':['Kalkulator','Kalkulator prognoz'],'stock':['Magazyn bobin','Stan, dostawy i bilans zapotrzebowania'],'correct':['Korekty','Korekty stanu (zakładka Korekty)'],'data':['Import / eksport danych','Przenoszenie i kopie całych danych'],'log':['Log zdarzeń','Podgląd historii zmian'],'config':['Konfiguracja','Ustawienia, użytkownicy i uprawnienia'],'entry.edit':['Edycja wpisów','Poprawianie istniejących wpisów'],'entry.delete':['Usuwanie wpisów','Kasowanie wpisów'],'export':['Eksport i raporty PDF','Pobieranie raportów i eksportów'],'override':['Zapis mimo ostrzeżeń','Zatwierdzanie wpisów z ostrzeżeniem']};
+ const G1=['entry.add','order.manage','plan.view','summary','remnants','calc','stock','correct','data','log','config'],G2=['entry.edit','entry.delete','export','override'];
  const ALL=PERMS.admin.slice(),g1=G1.filter(p=>ALL.includes(p)),g2=G2.filter(p=>ALL.includes(p));
  const DEP={'entry.edit':'entry.add','entry.delete':'entry.add','override':'entry.add','export':'summary'};
  const eff=u=>new Set(Array.isArray(u.perms)?u.perms:PERMS[u.role]),open=new Set();
