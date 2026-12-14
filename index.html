@@ -101,7 +101,7 @@ label.file input{display:none}
 
 <section id="wip"><div class="panel"><h3>Bufory pomiędzy etapami (WIP)</h3><p id="wipSrc" class="hint"></p><div id="wipTiles"></div>
 <div id="wipTable" class="xs"></div><div id="wipDisc" class="xs"></div>
-<p class="hint"><b>WIP 1</b> (czeka na pakowanie) = wyprodukowane w Etapie 1 − spakowane − braki rolek. <b>WIP 2</b> (czeka na klejenie) = spakowane w Etapie 2 − pobrane do Klejenia (wykonano + odpad display). Dane Rolsiarki i Klejenia są pobierane tylko do odczytu, co 60 s i przy każdym zapisie.</p></div></section>
+<p class="hint"><b>WIP 1</b> (czeka na pakowanie) = wyprodukowane w Etapie 1 − spakowane − braki rolek. <b>WIP 2</b> (czeka na klejenie) = spakowane w Etapie 2 − sklejone (suma „Wykonano” w Klejeniu; odpad display go nie zmniejsza). Dane Rolsiarki i Klejenia są pobierane tylko do odczytu, co 60 s i przy każdym zapisie.</p></div></section>
 
 <section id="reasons"><div class="panel"><h3>Odpad wg przyczyn</h3><div class="grid"><label>Od<input id="rsF" type="date" onchange="renderReasons()"></label><label>Do<input id="rsT" type="date" onchange="renderReasons()"></label></div><div id="rsBox"></div><br><button onclick="rsCsv()">⬇ Eksport CSV (odpad wg przyczyn)</button><p class="hint">Liczone w sztukach z wpisów z wybranego okresu. Wpisy bez przyczyny są pokazane osobno – przyczynę można uzupełnić w edycji wpisu.</p></div></section>
 <section id="summary"><div class="panel"><h3>Podsumowanie pakowania</h3><div class="grid"><label>Od<input id="sF" type="date" onchange="renderSummary()"></label><label>Do<input id="sT" type="date" onchange="renderSummary()"></label></div><br><div id="stats"></div>
@@ -129,7 +129,7 @@ label.file input{display:none}
 <label>Spakowano [szt.]<input id="ePacked" type="number" min="0"></label><label>Odpad kartoników [szt.]<input id="eWaste" type="number" min="0"></label><label id="eOldBox" style="display:none">Braki rolek – stare wpisy [szt.]<input id="eOld" type="number" min="0"></label><label id="eReasonBox">Przyczyna odpadu<select id="eReason"></select></label><label>Czas pracy na zmianie [h] (puste = pełna zmiana)<input id="eHours" type="number" min="0" max="16" step="0.25"></label><label>Przestój [min]<input id="eDown" type="number" min="0"></label></div>
 <label>Uwagi<textarea id="eNotes"></textarea></label><button class="ok" onclick="saveEdit()">💾 Zapisz zmiany</button> <button onclick="cancelEdit()">Anuluj</button></div></div>
 <script>
-const APP_VERSION='1.15.2',BASE='https://hjadatjvyrjexgmicggi.supabase.co/functions/v1/',API_URL=BASE+'pakowanie-sync',ROLL_URL=BASE+'bobbin-sync',GLUE_URL=BASE+'klejenie-sync',LS='pakowanieOffline',LSX='pakowanieWipCache';
+const APP_VERSION='1.15.3',BASE='https://hjadatjvyrjexgmicggi.supabase.co/functions/v1/',API_URL=BASE+'pakowanie-sync',ROLL_URL=BASE+'bobbin-sync',GLUE_URL=BASE+'klejenie-sync',LS='pakowanieOffline',LSX='pakowanieWipCache';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),today=()=>ymd(new Date());
 const fdate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');return m?m[3]+'.'+m[2]+'.'+m[1]:(d||'—')};
@@ -210,13 +210,13 @@ async function refreshX(){if(xBusy)return;xBusy=true;setX('pobieranie…');const
  setX(er.length?'brak połączenia ('+er.join(', ')+')'+(X.roll?' – dane z '+hhmm(X.rollAt):' – brak danych'):'aktualne '+hhmm(Date.now()));xBusy=false;render()}
 const code=uid=>'R-'+hash(String(uid)).toUpperCase().slice(-5).padStart(5,'0');
 const lbl=r=>`${r.code} · ${r.order} · ${fdate(r.date)} · ${r.machine||'—'} · bob. ${r.bobbin||'—'} · wyk. ${r.produced}`;
-/* Model buforów (na poziomie ZLECENIA): WIP1 = suma wykonanych (Etap 1) − spakowane − braki rolek; WIP2 = spakowane − pobrane do Klejenia (wykonano + odpad display) */
+/* Model buforów (na poziomie ZLECENIA): WIP1 = suma wykonanych (Etap 1) − spakowane − braki rolek; WIP2 = spakowane − sklejone (suma „Wykonano” w Klejeniu; odpad display go nie zmniejsza) */
 function model(){const R=X.roll?.entries||[],ro=new Map(R.map(r=>[r.uid,r])),ord={},O=n=>ord[n]??={name:n,target:0,roll:0,packed:0,waste:0,wip1:0,over:0,glued:0,rejected:0,legacy:0};
  R.forEach(r=>{if(r.produced>0||r.corr)O(r.order).roll+=r.produced});
  state.entries.forEach(p=>{const o=O(ro.get(p.src_uid)?.order||p.src_order||'?');o.packed+=+p.packed||0;o.waste+=+p.waste||0});state.corr.forEach(p=>{const o=O(p.src_order||'?');o.packed+=+p.packed||0;o.waste+=+p.waste||0});
  (X.glue?.entries||[]).forEach(e=>{const o=O(e.order);if(e.wip){o.glued+=e.produced;o.rejected+=e.rejected}else o.legacy++});
  (X.roll?.orders||[]).forEach(q=>{const o=O(q.name);o.target=q.target;o.closed=q.closed});
- Object.values(ord).forEach(o=>{const l=o.roll-o.packed-o.waste;o.wip1=Math.max(l,0);o.over=Math.max(-l,0);o.wip2=o.packed-o.glued-o.rejected});
+ Object.values(ord).forEach(o=>{const l=o.roll-o.packed-o.waste;o.wip1=Math.max(l,0);o.over=Math.max(-l,0);o.wip2=o.packed-o.glued});
  return{ord,ro}}
 const ordOf=(x,M=model())=>M.ro.get(x.src_uid)?.order||x.src_order||'?';
 
@@ -297,7 +297,7 @@ var CORR={name:'Etap 2 · Pakowanie',hint:'Księguje różnicę między liczbą 
  fields:[{k:'packed',label:'Spakowane [szt.]',sys:n=>model().ord[n]?.packed||0},{k:'waste',label:'Braki rolek [szt.]',sys:n=>model().ord[n]?.waste||0}],
  orderOf:e=>e.src_order,
  entry:(o,f,d)=>({src_order:o,src_uid:'',src_label:'Korekta stanu',[f.k]:d}),
- warn:(n,f,d)=>{const o=model().ord[n];if(!o)return'';const p=o.packed+(f.k==='packed'?d:0),w=o.waste+(f.k==='waste'?d:0),t=[];if(o.roll-p-w<0)t.push('WIP 1 spadnie poniżej zera (spakowano by więcej rolek niż wykonano)');if(f.k==='packed'&&p-o.glued-o.rejected<0)t.push('WIP 2 spadnie poniżej zera (do klejenia pobrano by więcej niż spakowano)');return t.join('; ')}};
+ warn:(n,f,d)=>{const o=model().ord[n];if(!o)return'';const p=o.packed+(f.k==='packed'?d:0),w=o.waste+(f.k==='waste'?d:0),t=[];if(o.roll-p-w<0)t.push('WIP 1 spadnie poniżej zera (spakowano by więcej rolek niż wykonano)');if(f.k==='packed'&&p-o.glued<0)t.push('WIP 2 spadnie poniżej zera (do klejenia pobrano by więcej niż spakowano)');return t.join('; ')}};
 
 
 /* ===== KOREKTY W RAPORTACH I EKSPORTACH ===== */
@@ -423,13 +423,13 @@ function renderOrders(M=model()){const f=$('oF').value,q=$('oQ').value.toLowerCa
  ordNames=L.map(o=>o.name);
  $('ordSrc').innerHTML=X.roll?`Dane z Rolsiarki: ${hhmm(X.rollAt)}${X.err.includes('Rolsiarka')?' <span class="bad">⚠ brak połączenia – dane z pamięci podręcznej</span>':''}`:'<span class="bad">⚠ Brak danych z Rolsiarki – sprawdź połączenie i kliknij „Odśwież z chmury”.</span>';
  $('ordList').innerHTML=L.length?'<table><tr><th>Zlecenie</th><th>Cel</th><th>① Rolsiarka wykonano</th><th>② Spakowano</th><th>Braki rolek</th><th>⏳ Do spakowania (WIP 1)</th><th>③ Klejenie pobrało</th><th>⏳ WIP 2</th><th>Postęp pakowania</th><th>Status</th>'+(ad?'<th></th>':'')+'</tr>'+L.map((o,i)=>{const base=o.target||o.roll,pc=base?Math.min(100,o.packed/base*100):0,st=o.over>0?'<span class="bad">⚠ spakowano więcej niż wykonano</span>':o.wip1>0?'Do spakowania':o.roll>0?'<span class="good">Spakowane na bieżąco</span>':'Czeka na Rolsiarkę';
-  return`<tr><td><b>${esc(o.name)}</b>${o.closed?' <span class="hint">(zamknięte w Etapie 1)</span>':''}</td><td>${o.target||'—'}</td><td>${o.roll}</td><td>${o.packed}</td><td>${o.waste}</td><td><b>${o.wip1}</b></td><td>${X.glue?o.glued+o.rejected:'—'}</td><td class="${X.glue&&o.wip2<0?'bad':''}"><b>${X.glue?o.wip2:o.packed}</b></td><td style="min-width:120px"><div class="progress"><i style="width:${pc}%"></i></div>${o.packed} / ${base||'—'}</td><td>${st}</td>${ad?`<td>${o.wip1>0?`<button onclick="packOrder(${i})">Pakuj ▶</button>`:''}</td>`:''}</tr>`}).join('')+'</table>':'<p class="hint">Brak zleceń spełniających kryteria (lub brak danych z Rolsiarki).</p>'}
+  return`<tr><td><b>${esc(o.name)}</b>${o.closed?' <span class="hint">(zamknięte w Etapie 1)</span>':''}</td><td>${o.target||'—'}</td><td>${o.roll}</td><td>${o.packed}</td><td>${o.waste}</td><td><b>${o.wip1}</b></td><td>${X.glue?o.glued:'—'}</td><td class="${X.glue&&o.wip2<0?'bad':''}"><b>${X.glue?o.wip2:o.packed}</b></td><td style="min-width:120px"><div class="progress"><i style="width:${pc}%"></i></div>${o.packed} / ${base||'—'}</td><td>${st}</td>${ad?`<td>${o.wip1>0?`<button onclick="packOrder(${i})">Pakuj ▶</button>`:''}</td>`:''}</tr>`}).join('')+'</table>':'<p class="hint">Brak zleceń spełniających kryteria (lub brak danych z Rolsiarki).</p>'}
 
 /* ===== Bufory WIP ===== */
 function renderWip(M=model()){const os=Object.values(M.ord).filter(o=>o.roll||o.packed||o.glued).sort((a,b)=>a.name.localeCompare(b.name)),tot=k=>os.reduce((s,o)=>s+o[k],0),gl=!!X.glue;
  $('wipSrc').innerHTML=`Rolsiarka: ${X.roll?hhmm(X.rollAt):'<span class="bad">brak danych</span>'} · Klejenie: ${gl?hhmm(X.glueAt):'<span class="bad">brak danych</span>'}${X.err.length?' · <span class="bad">⚠ brak połączenia: '+X.err.join(', ')+'</span>':''}`;
  $('wipTiles').innerHTML=tiles([['Rolsiarka – wykonano',tot('roll')],['Spakowano',tot('packed')],['Braki rolek',tot('waste')],['⏳ WIP 1 · czeka na pakowanie',tot('wip1')],['⏳ WIP 2 · czeka na klejenie',gl?os.reduce((s,o)=>s+Math.max(o.wip2,0),0):'—']]);
- $('wipTable').innerHTML=os.length?'<table><tr><th>Zlecenie</th><th>Cel</th><th>Rolsiarka wykonano</th><th>Spakowano</th><th>Braki rolek</th><th>⏳ WIP 1</th><th>Klejenie pobrało</th><th>⏳ WIP 2</th><th>Uwagi</th></tr>'+os.map(o=>{const nt=[];if(o.over>0)nt.push('⚠ spakowano o '+o.over+' szt. więcej niż wykonano na Rolsiarce');if(gl&&o.wip2<0)nt.push('⚠ Klejenie pobrało o '+(-o.wip2)+' szt. za dużo');if(gl&&o.legacy)nt.push(o.legacy+' wpisów Klejenia sprzed WIP pominięto');return`<tr><td><b>${esc(o.name)}</b></td><td>${o.target||'—'}</td><td>${o.roll}</td><td>${o.packed}</td><td>${o.waste}</td><td><b>${o.wip1}</b></td><td>${gl?o.glued+o.rejected:'—'}</td><td class="${gl&&o.wip2<0?'bad':''}"><b>${gl?o.wip2:o.packed}</b></td><td class="${nt.length?'bad':''}">${nt.join('<br>')||'—'}</td></tr>`}).join('')+'</table>':'<p class="hint">Brak danych do wyświetlenia.</p>';
+ $('wipTable').innerHTML=os.length?'<table><tr><th>Zlecenie</th><th>Cel</th><th>Rolsiarka wykonano</th><th>Spakowano</th><th>Braki rolek</th><th>⏳ WIP 1</th><th>Klejenie pobrało</th><th>⏳ WIP 2</th><th>Uwagi</th></tr>'+os.map(o=>{const nt=[];if(o.over>0)nt.push('⚠ spakowano o '+o.over+' szt. więcej niż wykonano na Rolsiarce');if(gl&&o.wip2<0)nt.push('⚠ Klejenie pobrało o '+(-o.wip2)+' szt. za dużo');if(gl&&o.legacy)nt.push(o.legacy+' wpisów Klejenia sprzed WIP pominięto');return`<tr><td><b>${esc(o.name)}</b></td><td>${o.target||'—'}</td><td>${o.roll}</td><td>${o.packed}</td><td>${o.waste}</td><td><b>${o.wip1}</b></td><td>${gl?o.glued:'—'}</td><td class="${gl&&o.wip2<0?'bad':''}"><b>${gl?o.wip2:o.packed}</b></td><td class="${nt.length?'bad':''}">${nt.join('<br>')||'—'}</td></tr>`}).join('')+'</table>':'<p class="hint">Brak danych do wyświetlenia.</p>';
  $('wipDisc').innerHTML=''}
 
 /* ===== Podsumowanie ===== */
